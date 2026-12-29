@@ -171,9 +171,13 @@ for offline viewing. It doesn't touch `queue.m3u` or a running VLC.
 Then open `D:\WatchLater\watchlater.m3u` in VLC. The script rebuilds that
 playlist from the videos in the folder after each run, oldest download first.
 
-- **Sign-in is required.** Watch Later is private, so `-CookieArgs` must point
-  at a browser that's signed in to YouTube. See
-  [browser cookies](#optional-browser-cookies).
+- **Sign-in is required.** Watch Later is private, so the script uses the YouTube
+  sign-in from your most recently used Firefox profile, wherever it's stored
+  (it reads Firefox's `profiles.ini`). If there's no Firefox profile, it tries
+  Zen. The script prints the profile it picked. To use a different one:
+  ```powershell
+  .\watch-later.ps1 -CookieArgs '--cookies-from-browser firefox:D:\path\to\profile'
+  ```
 - **The first run downloads your whole Watch Later list**, up to 4K, and pauses
   10-20 seconds between videos to go easy on your account. If the list is long,
   start with `-MaxVideos` and check your disk space.
@@ -187,7 +191,7 @@ playlist from the videos in the folder after each run, oldest download first.
 | `-DownloadDir` | `D:\WatchLater` | Where videos are stored. Don't use `vlc-queue.ps1`'s folder; it deletes old files. |
 | `-MaxVideos` | `0` (no limit) | Stop after this many new downloads |
 | `-Quality` | same as `vlc-queue.ps1` | yt-dlp format selector |
-| `-CookieArgs` | same as `vlc-queue.ps1` | Cookie options passed to yt-dlp |
+| `-CookieArgs` | found automatically | Cookie options passed to yt-dlp; `""` to disable |
 | `-PlaylistUrl` | Watch Later (`list=WL`) | Any other YouTube playlist works too; give it its own `-DownloadDir` |
 
 The folder also holds `.archive` (IDs of videos already downloaded) and
