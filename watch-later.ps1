@@ -21,7 +21,7 @@ param(
     [string]$DownloadDir    = "D:\WatchLater",
     [int]$MaxVideos         = 0,   # 0 = no limit
     [string]$Quality        = "bestvideo[height<=2160]+bestaudio/best[height<=2160]",
-    [string]$CookieArgs     = "--cookies-from-browser firefox:$env:APPDATA\zen\Profiles",
+    [string]$CookieArgs,           # default: find the Firefox (or Zen) profile; "" to disable
     [string]$PlaylistUrl    = "https://www.youtube.com/playlist?list=WL"
 )
 
@@ -48,6 +48,39 @@ if ((-not (Test-Path $stamp) -or (Get-Item $stamp -Force).LastWriteTime -lt (Get
     winget upgrade --id yt-dlp.yt-dlp -e --silent `
         --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Host
     Set-Content -Path $stamp -Value (Get-Date -Format o)
+}
+
+# --- Browser sign-in ---
+# Firefox lists its profiles in profiles.ini, including ones stored elsewhere.
+# Returns the most recently used profile. Zen is only checked if Firefox has none.
+function Find-BrowserProfile {
+    $roots = "$env:APPDATA\Mozilla\Firefox",
+             "$env:LOCALAPPDATA\Packages\Mozilla.Firefox_n80bbvh6b1yt2\LocalCache\Roaming\Mozilla\Firefox",
+             "$env:APPDATA\zen"
+    foreach ($root in $roots) {
+        $ini = Join-Path $root "profiles.ini"
+        if (-not (Test-Path -LiteralPath $ini)) { continue }
+
+        $newest = Get-Content -LiteralPath $ini -Encoding UTF8 |
+            Where-Object { $_ -match '^Path=(.+)$' } |
+            ForEach-Object {
+                $dir = $Matches[1].Trim()
+                if (-not [IO.Path]::IsPathRooted($dir)) { $dir = Join-Path $root $dir }
+                Get-Item -LiteralPath ([IO.Path]::Combine($dir, "cookies.sqlite")) -ErrorAction SilentlyContinue
+            } |
+            Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($newest) { return $newest.DirectoryName }
+    }
+}
+
+if (-not $PSBoundParameters.ContainsKey('CookieArgs')) {
+    $browserProfile = Find-BrowserProfile
+    if (-not $browserProfile) {
+        Write-Error "No Firefox or Zen profile found. Pass its folder: -CookieArgs '--cookies-from-browser firefox:D:\path\to\profile'"
+        exit 1
+    }
+    Write-Host "Using the YouTube sign-in from $browserProfile"
+    $CookieArgs = "--cookies-from-browser firefox:$browserProfile"
 }
 
 # --- Download ---
@@ -84,7 +117,7 @@ $problems = @(Select-String -LiteralPath $logFile -Pattern 'ERROR:.*' |
 
 if ($problems.Count -gt 0 -or $ytExit -notin 0, 101) {
     if ($problems -match '\[youtube:tab\]|cookies database') {
-        Write-Warning "Couldn't read Watch Later. Check that you're signed in to YouTube in the browser -CookieArgs points at."
+        Write-Warning "Couldn't read Watch Later. Check that you're signed in to YouTube in that browser profile, or choose another with -CookieArgs '--cookies-from-browser firefox:D:\path\to\profile'"
     } else {
         Write-Warning "Some videos weren't downloaded. They'll be tried again next run (private or removed ones will keep failing):"
     }
