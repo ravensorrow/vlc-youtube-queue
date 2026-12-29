@@ -9,7 +9,8 @@ separately at higher resolutions).
 
 ## How it works
 
-Everything runs from one script, `vlc-queue.ps1`. Each time it runs, it checks
+The queue runs from one script, `vlc-queue.ps1`. (A second, separate script
+[syncs your Watch Later playlist](#watch-later-offline-sync).) Each time it runs, it checks
 whether a VLC instance it launched is already listening on the RC port, and
 picks a mode from that:
 
@@ -64,9 +65,12 @@ Most videos download without signing in. Age-restricted videos, or a "Sign in
 to confirm you're not a bot" error, need your YouTube cookies. The script
 passes them to yt-dlp through `-CookieArgs` (see [Configuration](#configuration)).
 
-- **Firefox and Firefox-based browsers (Zen, LibreWolf, etc.)** work reliably.
-  For a fork, point yt-dlp at its profiles folder, e.g.
-  `--cookies-from-browser firefox:$env:APPDATA\zen\Profiles`.
+- **Firefox and Zen** are found automatically. The scripts read Firefox's
+  `profiles.ini`, so a profile stored somewhere else works too, and use the
+  most recently used profile. Zen is only tried if there's no Firefox profile.
+- **Other Firefox-based browsers (LibreWolf, etc.)** work if you point yt-dlp
+  at the profile folder, e.g.
+  `-CookieArgs '--cookies-from-browser firefox:D:\path\to\profile'`.
 - **Chrome and Edge** generally don't work with `--cookies-from-browser` on
   Windows; their cookie encryption blocks yt-dlp. Export a `cookies.txt`
   with a browser extension instead and use `--cookies <path>`. Treat that file
@@ -99,7 +103,7 @@ useful if you also paste YouTube URLs straight into VLC.
 3. If you get an "unsigned script" error the first time you run it, either
    unblock it or relax your execution policy:
    ```powershell
-   Unblock-File .\vlc-queue.ps1
+   Unblock-File .\*.ps1
    # or, more permanently for your user account:
    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
    ```
@@ -140,7 +144,7 @@ The script accepts parameters, so you don't need to edit it:
 | `-VlcPath` | `C:\Program Files\VideoLAN\VLC\vlc.exe` | Path to vlc.exe |
 | `-RetentionHours` | `24` | *(fresh session only)* Delete downloads older than this before starting |
 | `-StateFile` | `<DownloadDir>\.queue_state` | Tracks how many lines of `queue.m3u` have been processed |
-| `-CookieArgs` | `--cookies-from-browser firefox:$env:APPDATA\zen\Profiles` | Cookie options passed to yt-dlp; `""` to disable |
+| `-CookieArgs` | found automatically | Cookie options passed to yt-dlp; `""` to disable |
 
 Example with a custom quality cap and download folder:
 
@@ -156,6 +160,45 @@ Example with a custom quality cap and download folder:
 | `yt-dlp.log` | download folder | yt-dlp's errors. **Check this first when a download fails.** |
 | `.queue_state` | download folder | Line count for add mode. Kept by the cleanup. |
 | `.ytdlp_last_update` | script folder | When yt-dlp was last updated. Ignored by git. |
+
+## Watch Later (offline sync)
+
+`watch-later.ps1` downloads your YouTube Watch Later playlist to its own folder
+for offline viewing. It doesn't touch `queue.m3u` or a running VLC.
+
+```powershell
+.\watch-later.ps1                # download everything new
+.\watch-later.ps1 -MaxVideos 5   # download at most 5 new videos
+```
+
+Then open `D:\WatchLater\watchlater.m3u` in VLC. The script rebuilds that
+playlist from the videos in the folder after each run, oldest download first.
+
+- **Sign-in is required.** Watch Later is private, so the script uses the YouTube
+  sign-in from your most recently used Firefox profile, wherever it's stored
+  (it reads Firefox's `profiles.ini`). If there's no Firefox profile, it tries
+  Zen. The script prints the profile it picked. To use a different one:
+  ```powershell
+  .\watch-later.ps1 -CookieArgs '--cookies-from-browser firefox:D:\path\to\profile'
+  ```
+- **The first run downloads your whole Watch Later list**, up to 4K, and pauses
+  10-20 seconds between videos to go easy on your account. If the list is long,
+  start with `-MaxVideos` and check your disk space.
+- **Nothing is deleted automatically.** Delete videos once you've watched them.
+  They won't be downloaded again, even if they're still in Watch Later. To get
+  one back, remove its line from `.archive`.
+- Videos that are live when the script runs are skipped until the stream ends.
+
+| Parameter | Default | Purpose |
+|---|---|---|
+| `-DownloadDir` | `D:\WatchLater` | Where videos are stored. Don't use `vlc-queue.ps1`'s folder; it deletes old files. |
+| `-MaxVideos` | `0` (no limit) | Stop after this many new downloads |
+| `-Quality` | same as `vlc-queue.ps1` | yt-dlp format selector |
+| `-CookieArgs` | found automatically | Cookie options passed to yt-dlp; `""` to disable |
+| `-PlaylistUrl` | Watch Later (`list=WL`) | Any other YouTube playlist works too; give it its own `-DownloadDir` |
+
+The folder also holds `.archive` (IDs of videos already downloaded) and
+`yt-dlp.log` (errors from the latest run).
 
 ## Why not just stream it live?
 
@@ -185,9 +228,9 @@ Get-Content D:\vlc_dump\yt-dlp.log -Tail 30
   ```powershell
   $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
   ```
-- **`could not find firefox cookies database`.** Firefox isn't installed, or
-  you use a fork in a non-standard location. Point `-CookieArgs` at your
-  browser's profiles folder, or set it to `""`. See
+- **`could not find firefox cookies database`.** The folder in
+  `-CookieArgs` has no Firefox profile in it. Leave `-CookieArgs` out to find
+  your profile automatically, or set it to `""`. See
   [browser cookies](#optional-browser-cookies).
 - **`nsig extraction failed` or `Requested format is not available`.** yt-dlp
   is out of date. The script updates it once a day, but the winget package

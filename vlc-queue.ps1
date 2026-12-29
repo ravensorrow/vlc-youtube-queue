@@ -29,7 +29,7 @@ param(
     [string]$VlcPath        = "C:\Program Files\VideoLAN\VLC\vlc.exe",
     [int]$RetentionHours    = 24,
     [string]$StateFile      = "$DownloadDir\.queue_state",
-    [string]$CookieArgs     = "--cookies-from-browser firefox:$env:APPDATA\zen\Profiles"   # "" to disable
+    [string]$CookieArgs            # default: find the Firefox (or Zen) profile; "" to disable
 )
 
 # --- Dependencies ---
@@ -47,6 +47,18 @@ if (-not (Test-Path $UrlsFile)) {
 
 New-Item -ItemType Directory -Force -Path $DownloadDir | Out-Null
 $logFile = Join-Path $DownloadDir "yt-dlp.log"
+
+# --- Browser sign-in (optional here, so carry on without it if there's no profile) ---
+if (-not $PSBoundParameters.ContainsKey('CookieArgs')) {
+    . "$PSScriptRoot\browser-profile.ps1"
+    $browserProfile = Find-BrowserProfile
+    if ($browserProfile) {
+        Write-Host "Using the YouTube sign-in from $browserProfile"
+        $CookieArgs = "--cookies-from-browser firefox:$browserProfile"
+    } else {
+        Write-Host "No Firefox or Zen profile found; downloading without signing in."
+    }
+}
 
 # ---------------------------------------------------------------- functions
 
@@ -70,7 +82,7 @@ function Save-Video {
     # yt-dlp prints the final merged file path; errors go to the log
     $result = & yt-dlp -f $Quality --merge-output-format mp4 -o $outTemplate `
         --restrict-filenames --no-simulate --print after_move:filepath `
-        $(if ($CookieArgs) { $CookieArgs -split ' ' }) $Url 2>> $logFile |
+        $(if ($CookieArgs) { $CookieArgs -split ' ', 2 }) $Url 2>> $logFile |
         Select-Object -Last 1
 
     if ($result -and (Test-Path -LiteralPath $result)) {
