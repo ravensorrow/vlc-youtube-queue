@@ -253,3 +253,7 @@ Get-Content D:\vlc_dump\yt-dlp.log -Tail 30
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The MIT license doesn't cover `youtube.lua`. That file is FalloNero's work, with
+a small fix, and is included with
+[their permission](https://github.com/FalloNero/yt-dlp4vlc/issues/6).
